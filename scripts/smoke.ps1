@@ -13,6 +13,9 @@ public static class W {
   [DllImport("user32")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
   [DllImport("user32")] public static extern bool GetClientRect(IntPtr h, out R r);
+  [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string t);
+  [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+  [DllImport("user32")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
 }
@@ -23,10 +26,10 @@ Write-Host "UAC: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVe
 $ini = "$env:APPDATA\Bar Bin\bar-bin.ini"
 $bin = (New-Object -ComObject Shell.Application).Namespace(10)
 
-function Check($what, $ok) { if ($ok) { Write-Host "ok   $what" } else { throw "FAILED: $what" } }
+function Check($what, $ok) { if ($ok) { Write-Host "ok   $what" } else { Shot 'failed'; throw "FAILED: $what" } }
 function Until($what, [scriptblock]$test, $seconds = 20) {
     for ($i = 0; $i -lt $seconds * 4; $i++) { if (& $test) { Write-Host "ok   $what"; return }; Start-Sleep -Milliseconds 250 }
-    throw "FAILED: $what"
+    Shot 'failed'; throw "FAILED: $what"
 }
 function Window { [W]::FindWindowW('BarBinTray', [NullString]::Value) } # $null would become an empty title
 function Shot($name) {
@@ -49,11 +52,19 @@ function Tray($event, $x = 700, $y = 700) {
 # a double click as Windows sends it, and as the WinRust bar does
 $doubles = @{ Windows = 0x201, 0x202, 0x400, 0x203, 0x202, 0x400; WinRust = 0x201, 0x202, 0x400, 0x201, 0x202, 0x400, 0x203 }
 # Windows' question before the bin is emptied: 6 is Yes, 7 is No
-function Question { [W]::FindWindowW('#32770', [NullString]::Value) }
+function Question {
+    $mine = (Get-Process bar-bin).Id; $h = [IntPtr]::Zero
+    while (($h = [W]::FindWindowExW([IntPtr]::Zero, $h, '#32770', [NullString]::Value)) -ne [IntPtr]::Zero) {
+        $of = 0; [void][W]::GetWindowThreadProcessId($h, [ref]$of)
+        if ($of -eq $mine -and [W]::IsWindowVisible($h)) { return $h }
+    }
+    [IntPtr]::Zero
+}
 function Answer($id, $shot = '') {
     Until 'asks before emptying' { (Question) -ne [IntPtr]::Zero }
     Start-Sleep -Milliseconds 500; if ($shot) { Shot $shot }
-    [void][W]::PostMessageW((Question), 0x111, [IntPtr]$id, [IntPtr]0)
+    $q = Question; $b = [W]::GetDlgItem($q, $id)
+    if ($b -ne [IntPtr]::Zero) { [void][W]::PostMessageW($b, 0xF5, [IntPtr]0, [IntPtr]0) } else { [void][W]::PostMessageW($q, 0x111, [IntPtr]$id, [IntPtr]0) }
     Until 'the question is gone' { (Question) -eq [IntPtr]::Zero }
 }
 function Panel { [W]::FindWindowW('BarBinPanel', [NullString]::Value) }

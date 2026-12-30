@@ -1,9 +1,9 @@
 name = "Bar Bin"
-description = "A small Recycle Bin in the tray that shows how full it is. Double-click to open or empty it. Five fill levels, your own icons and themes, and the bar's own colors. Made for people coming from MiniBin."
+description = "A small Recycle Bin in the tray that shows how full it is. One click opens it, a double-click empties it. Five fill levels in the bar's own colors. Made for people coming from MiniBin."
 category = "Tools"
-version = "1.0.0"
-download = "https://github.com/rix1337/winrust-bar-bin/releases/download/v1.0.0/bar-bin-x64.zip"
-sha256 = "cef6b494613ab106e82f563ffadd576e7b952deff4901d81f64217813d9a8346"
+version = "1.0.1"
+download = "https://github.com/rix1337/winrust-bar-bin/releases/download/v1.0.1/bar-bin-x64.zip"
+sha256 = "4544e95b5276279e50f81fab0f7e631d27a3066b15c96ffd309c33bf594f0fb5"
 icon = "media/icon.png"
 screenshots = ["media/screenshot.png", "media/levels.png", "media/icons.png"]
 permissions = ["recycle-bin", "registry-hkcu"]

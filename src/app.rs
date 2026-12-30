@@ -23,7 +23,7 @@ pub struct App {
     file: PathBuf,
     saved: Option<SystemTime>, // the settings file as last read
     icon: HICON,
-    shown: Option<(level::Level, bool, i32)>, // level, light bar, size of `icon`
+    shown: Option<(level::Level, icons::Ground, i32)>, // level, bar, size of `icon`
     watcher: Sender<Watch>,
 }
 
@@ -92,7 +92,7 @@ impl App {
 
     /// Puts the icon and its tooltip in the tray. A tray that does not know the icon yet (sign-in, a restarted bar) gets it anew.
     unsafe fn show(&mut self, h: HWND, new: bool) {
-        let want = (level::level(self.state.percent), icons::bar_is_light(), icons::tray_size());
+        let want = (level::level(self.state.percent), icons::bar(), icons::tray_size());
         if self.shown != Some(want) {
             let icon = icons::icon(&self.config, want.0, want.2, want.1);
             if !icon.is_null() {
@@ -256,6 +256,10 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 Shell_NotifyIconW(NIM_DELETE, &notify(h));
                 PostQuitMessage(0);
             }
+            _ if m == winrust_common::style::msg() => {
+                winrust_common::style::reload();
+                with(|a| a.show(h, false));
+            }
             _ if m == CREATED.with(|c| *c) && m != 0 => { with(|a| a.show(h, true)); }
             _ => return DefWindowProcW(h, m, w, l),
         }
@@ -294,7 +298,6 @@ pub fn run() {
             _ => {}
         }
 
-        menu::allow_dark();
         let class = wide(CLASS);
         let inst = GetModuleHandleW(null());
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: class.as_ptr(), hIcon: LoadIconW(inst, std::ptr::without_provenance(1)), ..Default::default() });

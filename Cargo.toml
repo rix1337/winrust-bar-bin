@@ -9,6 +9,8 @@ repository = "https://github.com/rix1337/winrust-bar-bin"
 publish = false
 
 [target.'cfg(windows)'.dependencies]
+# the colours of the WinRust bar, as of its v0.9.1
+winrust-common = { git = "https://github.com/HuhDept/WinRust", rev = "4ff03850167daf2408a3c9e5fb5c513812ba3102" }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Globalization",

@@ -17,7 +17,7 @@ If you used MiniBin, this does the same job: an icon that shows how full the bin
 - English, German, French, Spanish and Russian. Every text can be changed in the settings file.
 - One portable exe. No admin rights, no network access.
 
-With WinRust, it opens the bin in Rust Explorer when that replaces Explorer, follows the WinRust language, and adds its commands to the search card (Alt+Space).
+With WinRust, it uses the bar's own colors, opens the bin in Rust Explorer when that replaces Explorer, follows the WinRust language, and adds its commands to the search card (Alt+Space).
 
 ## Install
 

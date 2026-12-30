@@ -53,6 +53,7 @@ function Set-Ini($key, $value) {
     (Get-Content $ini -Encoding utf8) -replace "^$key=.*", "$key=$value" | Set-Content $ini -Encoding utf8
 }
 
+(New-Object -ComObject Shell.Application).MinimizeAll() # a clean desktop for the pictures
 Clear-RecycleBin -Force -ErrorAction SilentlyContinue
 if ($Bar -eq 'winrust') {
     New-Item -ItemType Directory -Force "$env:ProgramData\WinRust" | Out-Null
@@ -103,6 +104,8 @@ if ($Bar -eq 'windows') {
         Shot "bar-$($step[0])"
     }
     Menu-Shot 'bar-menu'
+    Menu-Shot 'bar-menu-icons' '{UP}{UP}{UP}{RIGHT}'
+    Set-Ini Look auto; Start-Sleep 3; Shot 'bar-one-colour'
     & $Exe --empty
     Until 'empties the bin' { $bin.Items().Count -eq 0 }
 }
@@ -111,5 +114,5 @@ Check 'still the same process' ((Get-Process bar-bin).Id -eq $p.Id)
 & $Exe --quit
 Until 'quits when told to' { -not (Get-Process bar-bin -ErrorAction SilentlyContinue) }
 & $Exe --uninstall
-Check 'no autostart entry is left' (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Bar Bin')
+Check 'no autostart entry is left' (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'Bar Bin')
 Write-Host "all good after $([int]$clock.Elapsed.TotalSeconds) s"

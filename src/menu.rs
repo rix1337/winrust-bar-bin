@@ -112,11 +112,12 @@ pub fn show(h: HWND, a: &App, x: i32, y: i32) -> u32 {
     conf.row(SETTINGS, &t("Settings"), false, true);
     main.sub(&t("Configure"), conf);
 
+    let ground = icons::menus();
     let ic = Menu::new();
     let mut pictures = Vec::new();
     for (i, l) in level::ALL.into_iter().enumerate() {
         let name = match i { 0 => t("IconEmpty"), 4 => t("IconFull"), _ => format!("{} %", ICON_KEYS[i]) };
-        let b = icons::preview(c, l);
+        let b = icons::preview(c, l, ground);
         ic.row(ICON + i as u32, &format!("{name}…"), false, true);
         ic.picture(ICON + i as u32, b);
         pictures.push(b);

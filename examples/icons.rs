@@ -5,7 +5,7 @@ mod draw;
 #[path = "../src/level.rs"]
 mod level;
 
-use draw::{Look, render};
+use draw::{Look, ink, render};
 use level::{ALL, Level};
 
 fn png(w: u32, h: u32, px: &[u32]) -> Vec<u8> {
@@ -28,7 +28,7 @@ fn over(dst: u32, src: u32) -> u32 {
 fn tile(size: i32) -> Vec<u32> {
     let bin = (size as f32 * 0.68).round() as i32;
     let at = (size - bin) / 2;
-    let px = render(bin, Level::Half, Look::Mono { light_bar: false });
+    let px = render(bin, Level::Half, Look::Mono { ink: ink(false) });
     let r = size as f32 * 0.22;
     let mut out = Vec::new();
     for y in 0..size {
@@ -70,7 +70,7 @@ fn main() {
     let (cell, big) = (96, 64);
     let (w, h) = (cell * 5, cell * 4);
     let mut sheet = vec![0u32; (w * h) as usize];
-    for (row, look) in [Look::Mono { light_bar: false }, Look::Color { light_bar: false }, Look::Mono { light_bar: true }, Look::Color { light_bar: true }].into_iter().enumerate() {
+    for (row, look) in [Look::Mono { ink: ink(false) }, Look::Color { ink: ink(false), light_bar: false }, Look::Mono { ink: ink(true) }, Look::Color { ink: ink(true), light_bar: true }].into_iter().enumerate() {
         let back = if row < 2 { 0xFF202020 } else { 0xFFF3F3F3 };
         for y in 0..cell { for x in 0..w { sheet[((row as i32 * cell + y) * w + x) as usize] = back; } }
         for (col, l) in ALL.into_iter().enumerate() {

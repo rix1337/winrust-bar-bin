@@ -3,10 +3,15 @@ use crate::level::Level;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
-    /// One colour: white on a dark bar, near black on a light one.
-    Mono { light_bar: bool },
-    /// The bin in the bar's colour, its contents blue, amber or red.
-    Color { light_bar: bool },
+    /// One colour (0xRRGGBB).
+    Mono { ink: u32 },
+    /// The bin in that colour, its contents blue, amber or red.
+    Color { ink: u32, light_bar: bool },
+}
+
+/// The ink on a bar that does not name one.
+pub const fn ink(light_bar: bool) -> u32 {
+    if light_bar { 0x1F1F1F } else { 0xFFFFFF }
 }
 
 const GRID: f32 = 16.0; // the shapes below are laid out on a 16 x 16 grid
@@ -49,8 +54,10 @@ fn contents(x: f32, y: f32, level: Level) -> bool {
 
 /// `size` x `size` pixels, top row first, each 0xAARRGGBB with straight (not premultiplied) alpha.
 pub fn render(size: i32, level: Level, look: Look) -> Vec<u32> {
-    let (Look::Mono { light_bar } | Look::Color { light_bar }) = look;
-    let ink: u32 = if light_bar { 0x1F1F1F } else { 0xFFFFFF };
+    let (ink, light_bar) = match look {
+        Look::Mono { ink } => (ink, false),
+        Look::Color { ink, light_bar } => (ink, light_bar),
+    };
     let fill: u32 = match (look, level) {
         (Look::Mono { .. }, _) => ink,
         (_, Level::Full) => if light_bar { 0xC42B1C } else { 0xFF6B5E },
@@ -88,7 +95,7 @@ mod tests {
     use crate::level::ALL;
 
     fn weight(size: i32, l: Level) -> u64 {
-        render(size, l, Look::Mono { light_bar: false }).iter().map(|p| (p >> 24) as u64).sum()
+        render(size, l, Look::Mono { ink: ink(false) }).iter().map(|p| (p >> 24) as u64).sum()
     }
 
     #[test]
@@ -102,8 +109,8 @@ mod tests {
 
     #[test]
     fn mono_uses_one_colour_and_follows_the_bar() {
-        for (light_bar, ink) in [(true, 0x1F1F1F), (false, 0xFFFFFF)] {
-            assert!(render(16, Level::Half, Look::Mono { light_bar }).iter().all(|p| p >> 24 == 0 || p & 0xFFFFFF == ink));
+        for ink in [ink(true), ink(false), 0xFFB7C5] {
+            assert!(render(16, Level::Half, Look::Mono { ink }).iter().all(|p| p >> 24 == 0 || p & 0xFFFFFF == ink));
         }
     }
 }

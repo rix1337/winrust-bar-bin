@@ -235,6 +235,7 @@ pub fn run() {
             menu::EXIT => return,
             _ => {}
         }
+        if setup::started_again_as_user(&args) { return; }
 
         let class = wide(CLASS);
         let inst = GetModuleHandleW(null());

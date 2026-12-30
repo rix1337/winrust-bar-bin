@@ -16,6 +16,7 @@ public static class W {
 '@
 [void][W]::SetProcessDPIAware()
 $clock = [Diagnostics.Stopwatch]::StartNew()
+Write-Host "UAC: $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA)"; whoami /groups | Select-String 'Mandatory Label'
 $ini = "$env:APPDATA\Bar Bin\bar-bin.ini"
 $bin = (New-Object -ComObject Shell.Application).Namespace(10)
 

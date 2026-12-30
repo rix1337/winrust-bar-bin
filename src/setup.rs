@@ -75,3 +75,17 @@ pub fn refresh() {
     if starts_with_windows() { set_start_with_windows(true); }
     if has_commands() { set_commands(true); }
 }
+
+/// Started by an administrator's installer or console, a program gets their rights: the Windows taskbar
+/// could not pass its clicks on.
+/// So this starts itself again with the user's normal rights. `true`: it did, and this copy has to end. With UAC off
+/// there are no others, and it stays as it is.
+pub fn started_again_as_user(args: &[String]) -> bool {
+    use winrust_common::{launch, proc};
+    const AGAIN: &str = "--as-user"; // never more than once
+    if args.iter().any(|a| a == AGAIN) || !proc::elevated() || !launch::has_session_user_token() {
+        return false;
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).chain([AGAIN]).collect();
+    std::env::current_exe().is_ok_and(|exe| launch::session_user_args(&exe, &args))
+}

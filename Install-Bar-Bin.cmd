@@ -37,7 +37,13 @@ function Install-App($name, $repo, $program) {
     [void](Start-And-Wait "$new\$program.exe" '--quit --quiet' 20) # a running copy, wherever it was started from
     for ($i = 0; $i -lt 50 -and (Get-Process $program -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }
     $stuck = Get-Process $program -ErrorAction SilentlyContinue
-    if ($stuck) { $stuck | Stop-Process -Force; Start-Sleep 2 } # Windows lets go of the file a moment later
+    if ($stuck) {
+        try { $stuck | Stop-Process -Force } catch { # version 1.0.0 may run as administrator
+            Write-Host '  The old version runs as administrator. Windows asks for permission to close it.'
+            Start-Process taskkill.exe "/f /im $program.exe" -Verb RunAs -WindowStyle Hidden -Wait
+        }
+        Start-Sleep 2 # Windows lets go of the file a moment later
+    }
     $dir = "$store\$name"
     New-Item -ItemType Directory -Force $dir | Out-Null
     Copy-Item "$new\*" $dir -Recurse -Force # over the old files: settings next to the program stay

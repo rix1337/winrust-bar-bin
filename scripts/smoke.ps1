@@ -1,6 +1,6 @@
 # Runs the built program against the real Recycle Bin of a throwaway Windows machine and takes pictures. For CI:
-# it EMPTIES the Recycle Bin, and with -WinRust it installs WinRust's bar.
-param([Parameter(Mandatory)][string]$Exe, [string]$Out = 'shots', [switch]$WinRust)
+# it EMPTIES the Recycle Bin, and with -Bar winrust it installs WinRust's bar.
+param([Parameter(Mandatory)][string]$Exe, [string]$Out = 'shots', [ValidateSet('windows', 'winrust')][string]$Bar = 'windows')
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'This empties the Recycle Bin and is meant for CI.' }
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -15,6 +15,7 @@ public static class W {
 }
 '@
 [void][W]::SetProcessDPIAware()
+$clock = [Diagnostics.Stopwatch]::StartNew()
 $ini = "$env:APPDATA\Bar Bin\bar-bin.ini"
 $bin = (New-Object -ComObject Shell.Application).Namespace(10)
 
@@ -23,7 +24,7 @@ function Until($what, [scriptblock]$test, $seconds = 20) {
     for ($i = 0; $i -lt $seconds * 4; $i++) { if (& $test) { Write-Host "ok   $what"; return }; Start-Sleep -Milliseconds 250 }
     throw "FAILED: $what"
 }
-function Window { [W]::FindWindowW('BarBinTray', $null) }
+function Window { [W]::FindWindowW('BarBinTray', [NullString]::Value) } # $null would become an empty title
 function Shot($name) {
     $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
     $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -48,60 +49,66 @@ function Menu-Shot($name, $keys = '') {
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}{ESC}'); Start-Sleep -Milliseconds 400
 }
 
+function Set-Ini($key, $value) {
+    (Get-Content $ini -Encoding utf8) -replace "^$key=.*", "$key=$value" | Set-Content $ini -Encoding utf8
+}
+
 Clear-RecycleBin -Force -ErrorAction SilentlyContinue
-Remove-Item (Split-Path $ini) -Recurse -Force -ErrorAction SilentlyContinue
+if ($Bar -eq 'winrust') {
+    New-Item -ItemType Directory -Force "$env:ProgramData\WinRust" | Out-Null
+    Set-Content "$env:ProgramData\WinRust\tray-all.txt" 1 # every icon on the bar, none behind the arrow
+    $setup = "$env:RUNNER_TEMP\WinRust.exe"
+    (New-Object Net.WebClient).DownloadFile('https://github.com/HuhDept/WinRust/releases/latest/download/WinRust.exe', $setup)
+    $r = Start-Process $setup 'install topbar --yes' -Wait -PassThru
+    Write-Host "WinRust installer: exit code $($r.ExitCode)"
+    Until 'the WinRust bar runs' { Get-Process topbar -ErrorAction SilentlyContinue } 40
+}
 
 & $Exe --quiet
 Until 'starts and makes its hidden window' { (Window) -ne [IntPtr]::Zero }
 Until 'writes its settings file' { Test-Path $ini }
 $p = Get-Process bar-bin
-& $Exe; Start-Sleep 1
-Check 'a second start does not make a second copy' (@(Get-Process bar-bin).Count -eq 1)
+Set-Ini Confirm 0; Set-Ini UpdateSeconds 1 # read at the next look, 5 s apart by default
+Start-Sleep 6
 
-Bin-File 'bar-bin-a.txt' 600
-Until 'the file is in the bin' { $bin.Items().Count -eq 1 }
-(Get-Content $ini) -replace '^Confirm=.*', 'Confirm=0' -replace '^UpdateSeconds=.*', 'UpdateSeconds=1' | Set-Content $ini -Encoding utf8
-Start-Sleep 7 # the changed file is read at the next look, 5 s apart by default
-Menu-Shot 'menu'
-Menu-Shot 'menu-configure' '{DOWN}{DOWN}{DOWN}{RIGHT}'
-Menu-Shot 'menu-icons' '{UP}{UP}{UP}{RIGHT}'
+if ($Bar -eq 'windows') {
+    & $Exe; Start-Sleep 1
+    Check 'a second start does not make a second copy' (@(Get-Process bar-bin).Count -eq 1)
+    Bin-File 'bar-bin-a.txt' 600
+    Until 'the file is in the bin' { $bin.Items().Count -eq 1 }
+    Start-Sleep 2
+    Menu-Shot 'menu'
+    Menu-Shot 'menu-configure' '{DOWN}{DOWN}{DOWN}{RIGHT}'
+    Menu-Shot 'menu-icons' '{UP}{UP}{UP}{RIGHT}'
+    & $Exe --empty
+    Until 'empties the bin' { $bin.Items().Count -eq 0 }
 
-& $Exe --empty
-Until 'empties the bin' { $bin.Items().Count -eq 0 }
+    Set-Ini DoubleClick empty
+    Bin-File 'bar-bin-b.txt' 10
+    Until 'the second file is in the bin' { $bin.Items().Count -eq 1 }
+    Start-Sleep 2
+    Tray 0x203
+    Until 'a double click empties the bin when set to' { $bin.Items().Count -eq 0 }
 
-(Get-Content $ini) -replace '^DoubleClick=.*', 'DoubleClick=empty' | Set-Content $ini -Encoding utf8
-Bin-File 'bar-bin-b.txt' 10
-Until 'the second file is in the bin' { $bin.Items().Count -eq 1 }
-Start-Sleep 3
-Tray 0x203
-Until 'a double click empties the bin when set to' { $bin.Items().Count -eq 0 }
-Check 'still the same process' ((Get-Process bar-bin).Id -eq $p.Id)
-
-$before = (Get-Process bar-bin).HandleCount
-1..8 | ForEach-Object { Tray 0x7B; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 200 }
-$q = Get-Process bar-bin
-Write-Host "memory $([math]::Round($q.PrivateMemorySize64 / 1MB, 1)) MB, handles $before -> $($q.HandleCount), exe $([math]::Round((Get-Item $Exe).Length / 1KB)) KB"
-
-if ($WinRust) {
-    $setup = "$env:RUNNER_TEMP\WinRust.exe"
-    Invoke-WebRequest https://github.com/HuhDept/WinRust/releases/latest/download/WinRust.exe -OutFile $setup
-    $r = Start-Process $setup 'install topbar --yes' -Wait -PassThru
-    Write-Host "WinRust installer: exit code $($r.ExitCode)"
-    Until 'the WinRust bar runs' { Get-Process topbar -ErrorAction SilentlyContinue } 60
-    # every tray icon on the bar, so that the picture shows ours
-    foreach ($d in "$env:APPDATA\WinRust", $env:APPDATA) { if (Test-Path $d) { Get-ChildItem $d -Filter 'topbar*' | ForEach-Object { Write-Host $_.FullName } } }
+    $before = (Get-Process bar-bin).HandleCount
+    1..8 | ForEach-Object { Tray 0x7B; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 200 }
+    $q = Get-Process bar-bin
+    Write-Host "memory $([math]::Round($q.PrivateMemorySize64 / 1MB, 1)) MB, handles $before -> $($q.HandleCount), exe $([math]::Round((Get-Item $Exe).Length / 1KB)) KB"
+} else {
+    Set-Ini FullSizeMB 1; Set-Ini Look color
     foreach ($step in @(@('empty', 0), @('quarter', 200), @('half', 300), @('full', 600))) {
         if ($step[1]) { Bin-File "bar-bin-$($step[0]).txt" $step[1] }
-        (Get-Content $ini) -replace '^FullSizeMB=.*', 'FullSizeMB=1' -replace '^Look=.*', 'Look=color' | Set-Content $ini -Encoding utf8
-        Start-Sleep 5
-        Shot "winrust-$($step[0])"
+        Start-Sleep 3
+        Shot "bar-$($step[0])"
     }
-    Menu-Shot 'winrust-menu'
-    Check 'still running after the bar changed' ((Get-Process bar-bin).Id -eq $p.Id)
+    Menu-Shot 'bar-menu'
+    & $Exe --empty
+    Until 'empties the bin' { $bin.Items().Count -eq 0 }
 }
+Check 'still the same process' ((Get-Process bar-bin).Id -eq $p.Id)
 
 & $Exe --quit
 Until 'quits when told to' { -not (Get-Process bar-bin -ErrorAction SilentlyContinue) }
 & $Exe --uninstall
 Check 'no autostart entry is left' (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Bar Bin')
-Write-Host 'all good'
+Write-Host "all good after $([int]$clock.Elapsed.TotalSeconds) s"

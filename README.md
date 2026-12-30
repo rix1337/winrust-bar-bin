@@ -2,7 +2,7 @@
 <h1 align="center">Bar Bin</h1>
 <p align="center">A small Recycle Bin for the <a href="https://github.com/HuhDept/WinRust">WinRust</a> bar and the Windows tray.</p>
 
-<p align="center"><img src="media/screenshot.png" width="540" alt="Bar Bin and its menu on the WinRust bar"></p>
+<p align="center"><img src="media/screenshot.png" width="424" alt="Bar Bin on the WinRust bar with a few files"> <img src="media/many.png" width="400" alt="Bar Bin on the Windows taskbar with many files, counted by type"></p>
 <p align="center"><img src="media/levels.png" width="654" alt="The bin on the WinRust bar: empty, a quarter, half and completely full"></p>
 
 If you used MiniBin, this does the same job with fewer buttons: an icon that shows how full the bin is. One click shows what is in it, a double-click empties it.

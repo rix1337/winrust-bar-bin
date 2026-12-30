@@ -153,8 +153,13 @@ if ($Bar -eq 'windows') {
     Start-Sleep 1; One-Click; Until 'the panel opens again' { Panel-Open }
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Until 'Esc closes it' { -not (Panel-Open) }
     Start-Sleep 1; One-Click; Until 'and again' { Panel-Open }
-    Press 160 20 # the line below the buttons
-    Until 'its last line opens Optimize Drives' { Get-Process dfrgui -ErrorAction SilentlyContinue }
+    Press 80 20 # the line below the buttons, left half
+    Until 'its last line opens Disk Cleanup' { Get-Process cleanmgr -ErrorAction SilentlyContinue }
+    Until 'for the Windows drive, without asking which' { Get-Process cleanmgr | Where-Object { $_.MainWindowTitle -match 'Disk Clean-?up for .*C:' } } 60
+    Start-Sleep 1; Shot 'cleanup'; Get-Process cleanmgr | Stop-Process -Force
+    Start-Sleep 1; One-Click; Until 'and once more' { Panel-Open }
+    Press 240 20
+    Until 'and Optimize Drives' { Get-Process dfrgui -ErrorAction SilentlyContinue }
     Start-Sleep 2; Shot 'optimize'; Get-Process dfrgui | Stop-Process -Force
     Start-Sleep 1; One-Click; Until 'once more' { Panel-Open }
     Press 200; Answer 6 'panel-question'

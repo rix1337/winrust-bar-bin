@@ -42,8 +42,13 @@ pub fn say(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESUL
 }
 
 /// Opens a file, folder or shell address the way a double click would. `args`: for a program.
-pub fn open(target: &str, args: Option<&str>) -> bool {
-    let a = args.map(wide);
-    let r = unsafe { ShellExecuteW(null_mut(), null(), wide(target).as_ptr(), a.as_ref().map_or(null(), |a| a.as_ptr()), null(), SW_SHOWNORMAL) };
+pub fn open(target: &str, args: Option<&str>) -> bool { run(None, target, args) }
+
+/// The same with admin rights. Windows asks for them first.
+pub fn open_as_admin(target: &str, args: Option<&str>) -> bool { run(Some("runas"), target, args) }
+
+fn run(verb: Option<&str>, target: &str, args: Option<&str>) -> bool {
+    let (v, a) = (verb.map(wide), args.map(wide));
+    let r = unsafe { ShellExecuteW(null_mut(), v.as_ref().map_or(null(), |v| v.as_ptr()), wide(target).as_ptr(), a.as_ref().map_or(null(), |a| a.as_ptr()), null(), SW_SHOWNORMAL) };
     r as isize > 32
 }

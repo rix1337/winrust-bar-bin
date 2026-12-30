@@ -21,33 +21,10 @@ impl Lang {
 const TABLE: &[[&str; 6]] = &[
     ["Open", "Open Recycle Bin", "Papierkorb öffnen", "Ouvrir la Corbeille", "Abrir la Papelera", "Открыть корзину"],
     ["Empty", "Empty Recycle Bin", "Papierkorb leeren", "Vider la Corbeille", "Vaciar la Papelera", "Очистить корзину"],
-    ["Configure", "Configure", "Einstellungen", "Configurer", "Configurar", "Настройки"],
-    ["DoubleClick", "Double-click", "Doppelklick", "Double-clic", "Doble clic", "Двойной щелчок"],
-    ["DoubleOpens", "Opens the bin", "Öffnet den Papierkorb", "Ouvre la Corbeille", "Abre la Papelera", "Открывает корзину"],
-    ["DoubleEmpties", "Empties the bin", "Leert den Papierkorb", "Vide la Corbeille", "Vacía la Papelera", "Очищает корзину"],
-    ["Confirm", "Ask before emptying", "Vor dem Leeren nachfragen", "Demander avant de vider", "Preguntar antes de vaciar", "Спрашивать перед очисткой"],
-    ["Progress", "Show progress", "Fortschritt anzeigen", "Afficher la progression", "Mostrar el progreso", "Показывать ход очистки"],
-    ["Sound", "Play sound", "Ton abspielen", "Émettre un son", "Reproducir sonido", "Звук при очистке"],
-    ["Update", "Update speed", "Aktualisierung", "Fréquence de mise à jour", "Frecuencia de actualización", "Частота обновления"],
-    ["Seconds", "Every {} s", "Alle {} s", "Toutes les {} s", "Cada {} s", "Каждые {} с"],
-    ["FullAt", "Full at", "Voll ab", "Pleine à", "Llena con", "Полная при"],
-    ["FullAuto", "The size Windows allows", "Von Windows erlaubte Größe", "La taille autorisée par Windows", "El tamaño que permite Windows", "Размер, заданный в Windows"],
-    ["Startup", "Start with Windows", "Mit Windows starten", "Démarrer avec Windows", "Iniciar con Windows", "Запускать вместе с Windows"],
-    ["Search", "Commands in WinRust search", "Befehle in der WinRust-Suche", "Commandes dans la recherche WinRust", "Comandos en la búsqueda de WinRust", "Команды в поиске WinRust"],
-    ["Settings", "Open settings file", "Einstellungsdatei öffnen", "Ouvrir le fichier de réglages", "Abrir el archivo de ajustes", "Открыть файл настроек"],
-    ["Icons", "Change icons", "Symbole ändern", "Changer les icônes", "Cambiar iconos", "Сменить значки"],
-    ["IconEmpty", "Empty", "Leer", "Vide", "Vacía", "Пусто"],
-    ["IconFull", "Full", "Voll", "Pleine", "Llena", "Полно"],
-    ["Theme", "Load a theme folder…", "Design-Ordner laden…", "Charger un dossier de thème…", "Cargar una carpeta de tema…", "Загрузить папку с темой…"],
-    ["LookAuto", "Built-in: match the bar", "Eingebaut: passend zur Leiste", "Intégrées : assorties à la barre", "Integrados: a juego con la barra", "Встроенные: под цвет панели"],
-    ["LookColor", "Built-in: colored", "Eingebaut: farbig", "Intégrées : en couleur", "Integrados: en color", "Встроенные: цветные"],
-    ["About", "About Bar Bin", "Über Bar Bin", "À propos de Bar Bin", "Acerca de Bar Bin", "О программе Bar Bin"],
-    ["Exit", "Exit", "Beenden", "Quitter", "Salir", "Выход"],
     ["TipEmpty", "Recycle Bin: empty", "Papierkorb: leer", "Corbeille : vide", "Papelera: vacía", "Корзина: пусто"],
     ["Tip", "Recycle Bin: {} items, {} ({} %)", "Papierkorb: {} Elemente, {} ({} %)", "Corbeille : {} éléments, {} ({} %)", "Papelera: {} elementos, {} ({} %)", "Корзина: элементов {}, {} ({} %)"],
     ["TipOne", "Recycle Bin: 1 item, {} ({} %)", "Papierkorb: 1 Element, {} ({} %)", "Corbeille : 1 élément, {} ({} %)", "Papelera: 1 elemento, {} ({} %)", "Корзина: 1 элемент, {} ({} %)"],
-    ["Welcome", "Start Bar Bin with Windows?\n\nThe icon is now in the tray. Double-click it to open the Recycle Bin, right-click it for everything else.", "Bar Bin mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Doppelklick öffnet den Papierkorb, Rechtsklick zeigt alles andere.", "Démarrer Bar Bin avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Double-cliquez pour ouvrir la Corbeille, faites un clic droit pour tout le reste.", "¿Iniciar Bar Bin con Windows?\n\nEl icono ya está en el área de notificación. Doble clic abre la Papelera, clic derecho muestra todo lo demás.", "Запускать Bar Bin вместе с Windows?\n\nЗначок уже в области уведомлений. Двойной щелчок открывает корзину, правая кнопка показывает всё остальное."],
-    ["NoTheme", "No icons found. A theme is a folder with empty.ico, 25.ico, 50.ico, 75.ico and full.ico.", "Keine Symbole gefunden. Ein Design ist ein Ordner mit empty.ico, 25.ico, 50.ico, 75.ico und full.ico.", "Aucune icône trouvée. Un thème est un dossier avec empty.ico, 25.ico, 50.ico, 75.ico et full.ico.", "No se encontraron iconos. Un tema es una carpeta con empty.ico, 25.ico, 50.ico, 75.ico y full.ico.", "Значки не найдены. Тема — это папка с файлами empty.ico, 25.ico, 50.ico, 75.ico и full.ico."],
+    ["Welcome", "Start Bar Bin with Windows?\n\nThe icon is now in the tray. Click it to open the Recycle Bin, double-click it to empty it.", "Bar Bin mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Ein Klick öffnet den Papierkorb, ein Doppelklick leert ihn.", "Démarrer Bar Bin avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Un clic ouvre la Corbeille, un double-clic la vide.", "¿Iniciar Bar Bin con Windows?\n\nEl icono ya está en el área de notificación. Un clic abre la Papelera, un doble clic la vacía.", "Запускать Bar Bin вместе с Windows?\n\nЗначок уже в области уведомлений. Щелчок открывает корзину, двойной щелчок очищает её."],
     ["Failed", "The Recycle Bin could not be emptied completely.", "Der Papierkorb konnte nicht vollständig geleert werden.", "La Corbeille n'a pas pu être vidée complètement.", "No se pudo vaciar la Papelera por completo.", "Не удалось полностью очистить корзину."],
     ["NotSaved", "The settings could not be saved:\n{}", "Die Einstellungen konnten nicht gespeichert werden:\n{}", "Les réglages n'ont pas pu être enregistrés :\n{}", "No se pudieron guardar los ajustes:\n{}", "Не удалось сохранить настройки:\n{}"],
 ];
@@ -94,9 +71,9 @@ mod tests {
 
     #[test]
     fn own_texts_win() {
-        let own = BTreeMap::from([("Exit".to_string(), "Tschüss\\nda".to_string())]);
-        assert_eq!(text(&own, Lang::De, "Exit", &[]), "Tschüss\nda");
-        assert_eq!(text(&own, Lang::De, "Seconds", &["5"]), "Alle 5 s");
+        let own = BTreeMap::from([("Open".to_string(), "Tschüss\\nda".to_string())]);
+        assert_eq!(text(&own, Lang::De, "Open", &[]), "Tschüss\nda");
+        assert_eq!(text(&own, Lang::De, "Empty", &[]), "Papierkorb leeren");
         assert_eq!(text(&own, Lang::from_code("de-AT"), "Tip", &["3", "1 MB", "2"]), "Papierkorb: 3 Elemente, 1 MB (2 %)");
         assert_eq!(Lang::from_code("ja"), Lang::En);
     }

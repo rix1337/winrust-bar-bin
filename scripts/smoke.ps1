@@ -38,10 +38,13 @@ function Bin-File($name, $kb) {
     Add-Type -AssemblyName Microsoft.VisualBasic
     [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin')
 }
-# what the tray sends for a right click (0x7B) or double click (0x203), at a point of the screen
+# what the tray sends, for example 0x7B for a right click, at a point of the screen
 function Tray($event, $x = 700, $y = 700) {
     [void][W]::PostMessageW((Window), 0x8001, [IntPtr]($x -bor ($y -shl 16)), [IntPtr]($event -bor (1 -shl 16)))
 }
+# a double click as Windows sends it, and as the WinRust bar does
+$doubles = @{ Windows = 0x201, 0x202, 0x400, 0x203, 0x202, 0x400; WinRust = 0x201, 0x202, 0x400, 0x201, 0x202, 0x400, 0x203 }
+function Open-Bins { @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -eq 'Recycle Bin' }).Count }
 function Menu-Shot($name, $keys = '') {
     Tray 0x7B; Start-Sleep -Milliseconds 900
     if ($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 700 }
@@ -80,17 +83,22 @@ if ($Bar -eq 'windows') {
     Until 'the file is in the bin' { $bin.Items().Count -eq 1 }
     Start-Sleep 2
     Menu-Shot 'menu'
-    Menu-Shot 'menu-configure' '{DOWN}{DOWN}{DOWN}{RIGHT}'
-    Menu-Shot 'menu-icons' '{UP}{UP}{UP}{RIGHT}'
     & $Exe --empty
     Until 'empties the bin' { $bin.Items().Count -eq 0 }
 
-    Set-Ini DoubleClick empty
-    Bin-File 'bar-bin-b.txt' 10
-    Until 'the second file is in the bin' { $bin.Items().Count -eq 1 }
-    Start-Sleep 2
-    Tray 0x203
-    Until 'a double click empties the bin when set to' { $bin.Items().Count -eq 0 }
+    foreach ($from in 'Windows', 'WinRust') {
+        Bin-File "bar-bin-$from.txt" 10
+        Until 'a file is in the bin' { $bin.Items().Count -eq 1 }
+        Start-Sleep 2
+        $doubles[$from] | ForEach-Object { Tray $_ }
+        Until "a double click empties the bin ($from)" { $bin.Items().Count -eq 0 }
+        Start-Sleep 2
+        Check 'and does not open it' ((Open-Bins) -eq 0)
+    }
+    0x201, 0x202, 0x400 | ForEach-Object { Tray $_ }
+    Until 'one click opens the bin' { (Open-Bins) -eq 1 }
+    Start-Sleep 2; Shot 'opened'
+    Check 'once' ((Open-Bins) -eq 1)
 
     $before = (Get-Process bar-bin).HandleCount
     1..8 | ForEach-Object { Tray 0x7B; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 200 }
@@ -104,7 +112,6 @@ if ($Bar -eq 'windows') {
         Shot "bar-$($step[0])"
     }
     Menu-Shot 'bar-menu'
-    Menu-Shot 'bar-menu-icons' '{UP}{UP}{UP}{RIGHT}'
     Set-Ini Look auto; Start-Sleep 3; Shot 'bar-one-colour'
     & $Exe --empty
     Until 'empties the bin' { $bin.Items().Count -eq 0 }

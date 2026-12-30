@@ -3,6 +3,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level { Empty, Quarter, Half, ThreeQuarters, Full }
 
+#[cfg_attr(not(test), allow(dead_code))] // the tests and examples/icons.rs go through all of them
 pub const ALL: [Level; 5] = [Level::Empty, Level::Quarter, Level::Half, Level::ThreeQuarters, Level::Full];
 
 /// Percent of `capacity` in use. A bin with anything in it is never 0 %, and an unknown capacity counts as a full bin.

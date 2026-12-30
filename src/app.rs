@@ -1,10 +1,10 @@
-//! The hidden window behind the tray icon, and what the menu rows do.
-use crate::{config::{self, Config}, icons, level::{self, ALL}, menu, recycle::{self, State, Watch}, setup, text::{self, Lang}, win::*};
-use std::{cell::RefCell, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::mpsc::{Sender, channel}, time::SystemTime};
+//! The hidden window behind the tray icon, and what a click on it does.
+use crate::{config::{self, Config}, icons, level, menu, recycle::{self, State, Watch}, setup, text::{self, Lang}, win::*};
+use std::{cell::{Cell, RefCell}, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::mpsc::{Sender, channel}, time::SystemTime};
 use windows_sys::Win32::{
     Foundation::*,
-    System::{LibraryLoader::GetModuleHandleW, Registry::HKEY_LOCAL_MACHINE},
-    UI::{Controls::Dialogs::*, Shell::*, WindowsAndMessaging::*},
+    System::{LibraryLoader::GetModuleHandleW, Registry::HKEY_LOCAL_MACHINE, SystemInformation::GetTickCount},
+    UI::{Input::KeyboardAndMouse::GetDoubleClickTime, Shell::*, WindowsAndMessaging::*},
 };
 
 const CLASS: &str = "BarBinTray";
@@ -12,7 +12,8 @@ const ID: u32 = 1;
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_STATE: u32 = WM_APP + 2; // from the watching thread, lparam: Box<State>
 const WM_EMPTIED: u32 = WM_APP + 3; // from the emptying thread, wparam: 1 when it worked
-const WM_DO: u32 = WM_APP + 4; // from a second copy of the program, wparam: a menu number
+const WM_DO: u32 = WM_APP + 4; // from a second copy of the program, wparam: a number from `menu`
+const CLICK: usize = 1; // the timer between a click and opening the bin
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 
 pub struct App {
@@ -28,6 +29,7 @@ pub struct App {
 }
 
 thread_local! {
+    static DOUBLE: Cell<u32> = const { Cell::new(0) }; // when the last double click was
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
@@ -118,47 +120,6 @@ fn notify(h: HWND) -> NOTIFYICONDATAW {
     NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: ID, ..Default::default() }
 }
 
-/// Changes a setting, saves it and shows the result.
-unsafe fn change(h: HWND, f: impl FnOnce(&mut Config)) {
-    let failed = with(|a| {
-        f(&mut a.config);
-        let r = a.save();
-        a.shown = None;
-        a.look_now();
-        unsafe { a.show(h, false) };
-        r.err()
-    });
-    if let Some(Some(e)) = failed {
-        say(h, &e, MB_ICONWARNING);
-    }
-}
-
-/// Asks for an .ico file. The dialog runs its own message loop, so the app must not be borrowed here.
-unsafe fn pick_icon(h: HWND, title: &str) -> Option<String> {
-    let mut path = [0u16; 1024];
-    let filter = wide("Icons (*.ico)\0*.ico\0");
-    let title = wide(title);
-    let mut o = OPENFILENAMEW {
-        lStructSize: size_of::<OPENFILENAMEW>() as u32,
-        hwndOwner: h,
-        lpstrFilter: filter.as_ptr(),
-        lpstrFile: path.as_mut_ptr(),
-        nMaxFile: path.len() as u32,
-        lpstrTitle: title.as_ptr(),
-        Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY,
-        ..Default::default()
-    };
-    (unsafe { GetOpenFileNameW(&mut o) } != 0).then(|| from_wide(&path))
-}
-
-/// Every icon of the folder the picked file is in.
-fn theme(picked: &str) -> Option<[String; 5]> {
-    let dir = Path::new(picked).parent()?;
-    let names: Vec<String> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-    let found = config::theme_files(&names);
-    found.iter().any(Option::is_some).then(|| found.map(|i| i.map(|i| dir.join(&names[i]).to_string_lossy().into_owned()).unwrap_or_default()))
-}
-
 unsafe fn empty(h: HWND) {
     let Some(Some(c)) = with(|a| (!std::mem::replace(&mut a.emptying, true)).then(|| a.config.clone())) else { return };
     unsafe { SetForegroundWindow(h) }; // Windows' question comes to the front with it
@@ -170,46 +131,12 @@ unsafe fn empty(h: HWND) {
 }
 
 unsafe fn command(h: HWND, id: u32) {
-    let t = |k: &str| with(|a| a.text(k, &[])).unwrap_or_default();
     unsafe {
         match id {
             menu::OPEN => recycle::open_bin(),
             menu::EMPTY => empty(h),
-            menu::DOUBLE_OPENS => change(h, |c| c.double_empties = false),
-            menu::DOUBLE_EMPTIES => change(h, |c| c.double_empties = true),
-            menu::CONFIRM => change(h, |c| c.confirm = !c.confirm),
-            menu::PROGRESS => change(h, |c| c.progress = !c.progress),
-            menu::SOUND => change(h, |c| c.sound = !c.sound),
-            menu::STARTUP => setup::set_start_with_windows(!setup::starts_with_windows()),
-            menu::SEARCH => setup::set_commands(!setup::has_commands()),
-            menu::SETTINGS => {
-                change(h, |_| ()); // the file may not be there yet
-                with(|a| open("notepad.exe", Some(&format!("\"{}\"", a.file.display()))));
-            }
-            menu::THEME => {
-                let Some(p) = pick_icon(h, &t("Theme")) else { return };
-                match theme(&p) {
-                    Some(i) => change(h, |c| c.icons = i),
-                    None => { say(h, &t("NoTheme"), MB_ICONINFORMATION); }
-                }
-            }
-            menu::LOOK_AUTO | menu::LOOK_COLOR => change(h, |c| (c.icons, c.color) = (Default::default(), id == menu::LOOK_COLOR)),
-            menu::ABOUT => {
-                say(h, concat!("Bar Bin ", env!("CARGO_PKG_VERSION"), "\n\nhttps://github.com/rix1337/winrust-bar-bin\nMIT / Apache-2.0"), MB_ICONINFORMATION);
-            }
             menu::EXIT => { DestroyWindow(h); }
-            _ if (menu::ICON..menu::ICON + ALL.len() as u32).contains(&id) => {
-                if let Some(p) = pick_icon(h, &t("Icons")) {
-                    change(h, |c| c.icons[(id - menu::ICON) as usize] = p);
-                }
-            }
-            _ => {
-                if let Some(s) = id.checked_sub(menu::FULL).and_then(|i| menu::SIZES.get(i as usize)) {
-                    change(h, |c| c.full_mb = *s);
-                } else if let Some(s) = id.checked_sub(menu::EVERY).and_then(|i| menu::SPEEDS.get(i as usize)) {
-                    change(h, |c| c.every = *s);
-                }
-            }
+            _ => {}
         }
     }
 }
@@ -219,19 +146,30 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     unsafe {
         match m {
             WM_TRAY => match l as u32 & 0xFFFF {
+                // One click opens the bin, but only once it cannot become a double click any more. Windows sends another
+                // button-up after the double click, the WinRust bar does not.
+                WM_LBUTTONUP => if GetTickCount().wrapping_sub(DOUBLE.get()) > GetDoubleClickTime() {
+                    SetTimer(h, CLICK, GetDoubleClickTime() + 30, None);
+                },
                 WM_LBUTTONDBLCLK => {
-                    let id = with(|a| if a.config.double_empties { menu::EMPTY } else { menu::OPEN });
-                    command(h, id.unwrap_or(0));
+                    KillTimer(h, CLICK);
+                    DOUBLE.set(GetTickCount());
+                    command(h, menu::EMPTY);
                 }
-                WM_CONTEXTMENU | NIN_KEYSELECT => {
-                    // The menu runs its own message loop, which needs the app too: it gets a copy.
+                NIN_KEYSELECT => command(h, menu::OPEN),
+                WM_CONTEXTMENU => {
                     let (x, y) = (w as u16 as i16 as i32, (w >> 16) as u16 as i16 as i32);
-                    let Some(copy) = with(|a| App { config: a.config.clone(), state: a.state, emptying: a.emptying, lang: a.lang, file: PathBuf::new(), saved: None, icon: null_mut(), shown: None, watcher: a.watcher.clone() }) else { return 0 };
-                    let id = menu::show(h, &copy, x, y);
+                    // the menu runs its own message loop, which needs the app too: it gets only what it shows
+                    let Some((open, empty, can)) = with(|a| (a.text("Open", &[]), a.text("Empty", &[]), a.state.items > 0 && !a.emptying)) else { return 0 };
+                    let id = menu::show(h, &open, &empty, can, x, y);
                     command(h, id);
                 }
                 _ => {}
             },
+            WM_TIMER if w == CLICK => {
+                KillTimer(h, CLICK);
+                command(h, menu::OPEN);
+            }
             WM_STATE => {
                 let s = *Box::from_raw(l as *mut State);
                 with(|a| {
@@ -316,7 +254,8 @@ pub fn run() {
         std::thread::spawn(move || recycle::watch(win, WM_STATE, watch, rx));
         setup::refresh();
         if first {
-            change(h, |_| ()); // writes the file, so this is asked once
+            // the file is there from now on, so this is asked once
+            if let Some(Err(e)) = with(App::save) { say(h, &e, MB_ICONWARNING); }
             let q = with(|a| a.text("Welcome", &[])).unwrap_or_default();
             if !has("--quiet") && say(h, &q, MB_YESNO | MB_ICONQUESTION) == IDYES {
                 setup::set_start_with_windows(true);

@@ -3,8 +3,6 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    /// What a double click does: `false` opens the bin, `true` empties it.
-    pub double_empties: bool,
     pub confirm: bool,
     pub progress: bool,
     pub sound: bool,
@@ -21,7 +19,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { double_empties: false, confirm: true, progress: true, sound: true, every: 5, full_mb: 0, color: false, icons: Default::default(), texts: BTreeMap::new() }
+        Self { confirm: true, progress: true, sound: true, every: 5, full_mb: 0, color: false, icons: Default::default(), texts: BTreeMap::new() }
     }
 }
 
@@ -50,7 +48,6 @@ pub fn parse(text: &str) -> Config {
         }
         let Some((k, v)) = line.split_once('=').map(|(k, v)| (k.trim(), v.trim())) else { continue };
         match (section.as_str(), k.to_ascii_lowercase().as_str()) {
-            ("configure", "doubleclick") => c.double_empties = v.eq_ignore_ascii_case("empty"),
             ("configure", "confirm") => c.confirm = on(v, d.confirm),
             ("configure", "progress") => c.progress = on(v, d.progress),
             ("configure", "sound") => c.sound = on(v, d.sound),
@@ -74,8 +71,8 @@ pub fn write(c: &Config, defaults: &[(&str, &str)]) -> String {
     let n = |b: bool| b as u8;
     let mut s = String::from("; Bar Bin settings. A saved change takes effect within a few seconds.\n");
     s += &format!(
-        "\n[Configure]\n; DoubleClick: open or empty. UpdateSeconds: 1 to 60. FullSizeMB: 0 = the size Windows allows.\nDoubleClick={}\nConfirm={}\nProgress={}\nSound={}\nUpdateSeconds={}\nFullSizeMB={}\n",
-        if c.double_empties { "empty" } else { "open" }, n(c.confirm), n(c.progress), n(c.sound), c.every, c.full_mb
+        "\n[Configure]\n; Confirm: ask before emptying. UpdateSeconds: 1 to 60. FullSizeMB: 0 = the size Windows allows.\nConfirm={}\nProgress={}\nSound={}\nUpdateSeconds={}\nFullSizeMB={}\n",
+        n(c.confirm), n(c.progress), n(c.sound), c.every, c.full_mb
     );
     s += &format!("\n[Icons]\n; Look: auto or color. The others take the path of an .ico file; empty = built-in.\nLook={}\n", if c.color { "color" } else { "auto" });
     for (k, v) in ICON_KEYS.iter().zip(&c.icons) {
@@ -91,24 +88,13 @@ pub fn write(c: &Config, defaults: &[(&str, &str)]) -> String {
     s
 }
 
-/// Which file of a theme folder belongs to which level, going by the names: "empty", "25", "50", "75", "full" (or "100").
-pub fn theme_files(names: &[String]) -> [Option<usize>; 5] {
-    let stems: Vec<(usize, String)> = names.iter().enumerate()
-        .filter_map(|(i, n)| n.to_lowercase().strip_suffix(".ico").map(|s| (i, s.to_string()))).collect();
-    let find = |words: &[&str]| words.iter().find_map(|w| {
-        // the name itself first ("full.ico"), then the one that ends in it ("glass-full.ico"), then anywhere
-        stems.iter().find(|(_, s)| s == w).or_else(|| stems.iter().find(|(_, s)| s.ends_with(w))).or_else(|| stems.iter().find(|(_, s)| s.contains(w))).map(|(i, _)| *i)
-    });
-    [find(&["empty"]), find(&["25"]), find(&["50"]), find(&["75"]), find(&["full", "100"])]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn what_is_written_reads_back_the_same() {
-        let mut c = Config { double_empties: true, confirm: false, progress: false, sound: false, every: 60, full_mb: 2048, color: true, ..Default::default() };
+        let mut c = Config { confirm: false, progress: false, sound: false, every: 60, full_mb: 2048, color: true, ..Default::default() };
         c.icons[4] = r"C:\my icons\full.ico".into();
         c.texts.insert("Open".into(), "Aufmachen".into());
         assert_eq!(parse(&write(&c, &[("Open", "Open"), ("Exit", "Exit")])), c);
@@ -121,13 +107,5 @@ mod tests {
         assert_eq!(c, Config::default());
         assert_eq!(parse("[configure]\nupdateseconds = 0").every, 1);
         assert_eq!(parse("[configure]\nupdateseconds = 900").every, 60);
-    }
-
-    #[test]
-    fn a_theme_is_found_by_its_file_names() {
-        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(theme_files(&names(&["25.ico", "50.ico", "75.ico", "empty.ico", "full.ico"])), [Some(3), Some(0), Some(1), Some(2), Some(4)]);
-        assert_eq!(theme_files(&names(&["Glass-Full.ICO", "Glass-25.ico", "readme.txt"])), [None, Some(1), None, None, Some(0)]);
-        assert_eq!(theme_files(&names(&["notes.txt"])), [None; 5]);
     }
 }

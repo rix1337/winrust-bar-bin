@@ -1,0 +1,34 @@
+# Install-Bar-Bin.cmd as people run it: it downloads what is released, over a running version 1.0.0.
+name: installer
+on:
+  push:
+    branches: [main]
+    paths: [Install-Bar-Bin.cmd, winrust.toml, .github/workflows/installer.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($what, $ok) { if ($ok) { Write-Host "ok   $what" } else { throw "FAILED: $what" } }
+          $dir = "$env:LOCALAPPDATA\WinRust\store\Bar Bin"; $exe = "$dir\bar-bin.exe"
+          New-Item -ItemType Directory $dir | Out-Null
+          (New-Object Net.WebClient).DownloadFile('https://github.com/rix1337/winrust-bar-bin/releases/download/v1.0.0/bar-bin-x64.zip', "$pwd\old.zip")
+          Expand-Archive old.zip $dir
+          Start-Process $exe '--quiet'; Start-Sleep 3
+          $old = Get-Process bar-bin; $hash = (Get-FileHash $exe).Hash
+          foreach ($time in 'over a running 1.0.0', 'again') {
+              $clock = [Diagnostics.Stopwatch]::StartNew()
+              cmd /c Install-Bar-Bin.cmd
+              Check "installs $time, $([int]$clock.Elapsed.TotalSeconds) s" ($LASTEXITCODE -eq 0)
+              Start-Sleep 2
+              Check 'one copy runs, from the Store folder' (@(Get-Process bar-bin).Count -eq 1 -and (Get-Process bar-bin).Path -eq $exe)
+          }
+          Check 'it is the new one' ((Get-Process bar-bin).Id -ne $old.Id -and (Get-FileHash $exe).Hash -ne $hash)
+          Check 'it starts with Windows' ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'Bar Bin' -eq "`"$exe`"")

@@ -1,6 +1,6 @@
 [package]
 name = "bar-bin"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.95"
 description = "A Recycle Bin for the WinRust bar and the Windows tray"
@@ -19,7 +19,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
-    "Win32_UI_Controls_Dialogs",
+    "Win32_System_SystemInformation",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",

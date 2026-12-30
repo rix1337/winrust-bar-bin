@@ -1,4 +1,4 @@
-//! Icons for the tray and their previews for the menu.
+//! Icons for the tray.
 use crate::{config::Config, draw::{self, Look}, level::Level, win::*};
 use std::{ffi::c_void, ptr::{null, null_mut}};
 use windows_sys::Win32::{
@@ -44,12 +44,11 @@ pub fn bar() -> Ground {
 }
 
 /// Makes the menus as light or dark as the WinRust bar, or else as Windows' setting for programs.
-pub fn menus() -> Ground {
+pub fn menus() {
     let build = crate::app::windows_build();
     let follow = winrust_bar() && build >= 18362 && !style::high_contrast(); // before 1903 a program cannot choose
     let light = if follow { bar().light } else { theme_light("AppsUseLightTheme") };
     if follow { style::set_menu_theme(light) } else { crate::menu::allow_dark() }
-    Ground::plain(light)
 }
 
 /// A 32-bit bitmap, top row first, and its pixels.
@@ -89,31 +88,4 @@ pub fn icon(c: &Config, level: Level, size: i32, on: Ground) -> HICON {
         }
     }
     builtin(size, level, look(c, on))
-}
-
-/// The same icon as a menu picture (premultiplied alpha). The caller deletes it after the menu.
-pub fn preview(c: &Config, level: Level, on: Ground) -> HBITMAP {
-    let size = tray_size();
-    unsafe {
-        let icon = icon(c, level, size, on);
-        if icon.is_null() {
-            return null_mut();
-        }
-        let made = bitmap(size);
-        if let Some((bmp, bits)) = made {
-            let dc = CreateCompatibleDC(null_mut());
-            let old = SelectObject(dc, bmp);
-            DrawIconEx(dc, 0, 0, icon, size, size, 0, null_mut(), DI_NORMAL);
-            GdiFlush();
-            SelectObject(dc, old);
-            DeleteDC(dc);
-            // an old icon without an alpha channel leaves it at 0, which the menu would show as nothing
-            let px = std::slice::from_raw_parts_mut(bits, (size * size) as usize);
-            if px.iter().all(|p| p >> 24 == 0) {
-                px.iter_mut().filter(|p| **p != 0).for_each(|p| *p |= 0xFF00_0000);
-            }
-        }
-        DestroyIcon(icon);
-        made.map_or(null_mut(), |(b, _)| b)
-    }
 }

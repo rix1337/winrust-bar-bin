@@ -1,5 +1,5 @@
 //! The hidden window behind the tray icon, and what a click on it does.
-use crate::{config::{self, Config}, icons, level, menu, recycle::{self, State, Watch}, setup, text::{self, Lang}, win::*};
+use crate::{config::{self, Config}, icons, level, menu, panel, recycle::{self, State, Watch}, setup, text::{self, Lang}, win::*};
 use std::{cell::{Cell, RefCell}, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::mpsc::{Sender, channel}, time::SystemTime};
 use windows_sys::Win32::{
     Foundation::*,
@@ -11,9 +11,8 @@ const CLASS: &str = "BarBinTray";
 const ID: u32 = 1;
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_STATE: u32 = WM_APP + 2; // from the watching thread, lparam: Box<State>
-const WM_EMPTIED: u32 = WM_APP + 3; // from the emptying thread, wparam: 1 when it worked
-const WM_DO: u32 = WM_APP + 4; // from a second copy of the program, wparam: a number from `menu`
-const CLICK: usize = 1; // the timer between a click and opening the bin
+const WM_EMPTIED: u32 = WM_APP + 3; // from the emptying thread
+pub const WM_DO: u32 = WM_APP + 4; // from a second copy of the program, wparam: a number from `menu`
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 
 pub struct App {
@@ -92,6 +91,13 @@ impl App {
         }
     }
 
+    /// Tells whether that is something new.
+    unsafe fn show_state(&mut self, h: HWND, s: State) -> bool {
+        let new = std::mem::replace(&mut self.state, s) != s;
+        unsafe { self.show(h, false) };
+        new
+    }
+
     /// Puts the icon and its tooltip in the tray. A tray that does not know the icon yet (sign-in, a restarted bar) gets it anew.
     unsafe fn show(&mut self, h: HWND, new: bool) {
         let want = (level::level(self.state.percent), icons::bar(), icons::tray_size());
@@ -125,9 +131,21 @@ unsafe fn empty(h: HWND) {
     unsafe { SetForegroundWindow(h) }; // Windows' question comes to the front with it
     let w = h as usize;
     std::thread::spawn(move || unsafe {
-        let ok = recycle::empty(w as HWND, &c);
-        PostMessageW(w as HWND, WM_EMPTIED, ok as usize, 0);
+        recycle::empty(w as HWND, &c);
+        PostMessageW(w as HWND, WM_EMPTIED, 0, 0);
     });
+}
+
+/// A tray message's place on the screen.
+fn point(w: WPARAM) -> POINT { POINT { x: w as i16 as i32, y: (w >> 16) as i16 as i32 } }
+
+/// Shows the panel, or closes it.
+unsafe fn peek(h: HWND, at: Option<POINT>) {
+    if let Some((state, texts, lang)) = with(|a| (a.state, a.config.texts.clone(), a.lang)) { unsafe { panel::toggle(h, at, state, texts, lang) } }
+}
+
+unsafe fn peek_again(h: HWND) {
+    if let Some(state) = with(|a| a.state) { panel::refresh(h, state) }
 }
 
 unsafe fn command(h: HWND, id: u32) {
@@ -146,19 +164,19 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     unsafe {
         match m {
             WM_TRAY => match l as u32 & 0xFFFF {
-                // One click opens the bin, but only once it cannot become a double click any more. Windows sends another
-                // button-up after the double click, the WinRust bar does not.
+                // One click shows what is in the bin. Windows sends another button-up after a double click, the WinRust bar does not.
                 WM_LBUTTONUP => if GetTickCount().wrapping_sub(DOUBLE.get()) > GetDoubleClickTime() {
-                    SetTimer(h, CLICK, GetDoubleClickTime() + 30, None);
+                    peek(h, Some(point(w)));
                 },
                 WM_LBUTTONDBLCLK => {
-                    KillTimer(h, CLICK);
+                    panel::hide();
                     DOUBLE.set(GetTickCount());
                     command(h, menu::EMPTY);
                 }
-                NIN_KEYSELECT => command(h, menu::OPEN),
+                NIN_KEYSELECT => peek(h, Some(point(w))),
                 WM_CONTEXTMENU => {
-                    let (x, y) = (w as u16 as i16 as i32, (w >> 16) as u16 as i16 as i32);
+                    let POINT { x, y } = point(w);
+                    panel::hide(); // the menu would open behind it
                     // the menu runs its own message loop, which needs the app too: it gets only what it shows
                     let Some((open, empty, can)) = with(|a| (a.text("Open", &[]), a.text("Empty", &[]), a.state.items > 0 && !a.emptying)) else { return 0 };
                     let id = menu::show(h, &open, &empty, can, x, y);
@@ -166,28 +184,16 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                 }
                 _ => {}
             },
-            WM_TIMER if w == CLICK => {
-                KillTimer(h, CLICK);
-                command(h, menu::OPEN);
-            }
             WM_STATE => {
                 let s = *Box::from_raw(l as *mut State);
-                with(|a| {
-                    a.state = s;
+                let new = with(|a| {
                     a.reload();
-                    a.show(h, false);
+                    a.show_state(h, s)
                 });
+                if new == Some(true) && panel::open() { peek_again(h) }
             }
-            WM_EMPTIED => {
-                let text = with(|a| {
-                    a.emptying = false;
-                    a.look_now();
-                    (w == 0).then(|| a.text("Failed", &[]))
-                });
-                if let Some(Some(t)) = text {
-                    say(h, &t, MB_ICONWARNING);
-                }
-            }
+            WM_EMPTIED => { with(|a| { a.emptying = false; a.look_now() }); }
+            WM_DO if w as u32 == menu::PEEK => peek(h, None),
             WM_DO => command(h, w as u32),
             WM_SETTINGCHANGE | WM_DISPLAYCHANGE => { with(|a| a.show(h, false)); }
             WM_DESTROY => {
@@ -196,6 +202,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
             }
             _ if m == winrust_common::style::msg() => {
                 winrust_common::style::reload();
+                panel::redraw();
                 with(|a| a.show(h, false));
             }
             _ if m == CREATED.with(|c| *c) && m != 0 => { with(|a| a.show(h, true)); }
@@ -216,7 +223,7 @@ pub fn run() {
             setup::set_commands(false);
             return;
         }
-        let id = if has("--open") { menu::OPEN } else if has("--empty") { menu::EMPTY } else if has("--quit") { menu::EXIT } else { 0 };
+        let id = if has("--open") { menu::OPEN } else if has("--empty") { menu::EMPTY } else if has("--quit") { menu::EXIT } else if has("--show") { menu::PEEK } else { 0 };
         if !running.is_null() {
             if id != 0 {
                 let mut pid = 0;
@@ -263,6 +270,7 @@ pub fn run() {
                 if setup::has_winrust() { setup::set_commands(true); }
             }
         }
+        if id == menu::PEEK { peek(h, None) }
         let mut m = MSG::default();
         loop {
             match GetMessageW(&mut m, null_mut(), 0, 0) {

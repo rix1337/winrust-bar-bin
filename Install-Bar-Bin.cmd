@@ -59,7 +59,7 @@ try {
     # starts with Windows; unlike Set-ItemProperty this also makes the key, which a new account does not have yet
     [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', 'Bar Bin', "`"$exe`"")
     Start-Process $exe '--quiet'
-    Write-Host '  One click opens the Recycle Bin, a double-click empties it.'
+    Write-Host '  One click shows what is in the Recycle Bin, a double-click empties it.'
     if (Get-Process MiniBin -ErrorAction SilentlyContinue) { Write-Host '  MiniBin is still running: close and uninstall it.' }
 } catch {
     $code = 1

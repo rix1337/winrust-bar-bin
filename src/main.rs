@@ -3,6 +3,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod config;
+mod contents;
 mod draw;
 mod level;
 mod text;
@@ -12,7 +13,11 @@ mod app;
 #[cfg(windows)]
 mod icons;
 #[cfg(windows)]
+mod look;
+#[cfg(windows)]
 mod menu;
+#[cfg(windows)]
+mod panel;
 #[cfg(windows)]
 mod recycle;
 #[cfg(windows)]

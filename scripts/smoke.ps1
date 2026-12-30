@@ -11,6 +11,9 @@ using System; using System.Text; using System.Runtime.InteropServices;
 public static class W {
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
   [DllImport("user32")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
+  [DllImport("user32")] public static extern bool GetClientRect(IntPtr h, out R r);
+  [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
 }
 '@
@@ -45,6 +48,22 @@ function Tray($event, $x = 700, $y = 700) {
 }
 # a double click as Windows sends it, and as the WinRust bar does
 $doubles = @{ Windows = 0x201, 0x202, 0x400, 0x203, 0x202, 0x400; WinRust = 0x201, 0x202, 0x400, 0x201, 0x202, 0x400, 0x203 }
+# Windows' question before the bin is emptied: 6 is Yes, 7 is No
+function Question { [W]::FindWindowW('#32770', [NullString]::Value) }
+function Answer($id, $shot = '') {
+    Until 'asks before emptying' { (Question) -ne [IntPtr]::Zero }
+    Start-Sleep -Milliseconds 500; if ($shot) { Shot $shot }
+    [void][W]::PostMessageW((Question), 0x111, [IntPtr]$id, [IntPtr]0)
+    Until 'the question is gone' { (Question) -eq [IntPtr]::Zero }
+}
+function Panel { [W]::FindWindowW('BarBinPanel', [NullString]::Value) }
+function Panel-Open { [W]::IsWindowVisible((Panel)) }
+function One-Click { 0x201, 0x202, 0x400 | ForEach-Object { Tray $_ } }
+# a button of the panel: 50 is in the middle of Open, 200 in that of Empty; they are 32 above the panel's lower edge
+function Press($x) {
+    $r = New-Object W+R; [void][W]::GetClientRect((Panel), [ref]$r)
+    [void][W]::PostMessageW((Panel), 0x202, [IntPtr]0, [IntPtr]($x -bor (($r.b - 32) -shl 16)))
+}
 function Open-Bins { @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -eq 'Recycle Bin' }).Count }
 function Menu-Shot($name, $keys = '') {
     Tray 0x7B; Start-Sleep -Milliseconds 900
@@ -58,6 +77,8 @@ function Set-Ini($key, $value) {
 }
 
 (New-Object -ComObject Shell.Application).MinimizeAll() # a clean desktop for the pictures
+$note = [W]::FindWindowW('#32770', 'System Properties') # the runner's own message about its paging file
+if ($note -ne [IntPtr]::Zero) { [void][W]::PostMessageW($note, 0x10, [IntPtr]0, [IntPtr]0) }
 Clear-RecycleBin -Force -ErrorAction SilentlyContinue
 if ($Bar -eq 'winrust') {
     New-Item -ItemType Directory -Force "$env:ProgramData\WinRust" | Out-Null
@@ -74,7 +95,7 @@ if ($Bar -eq 'winrust') {
 Until 'starts and makes its hidden window' { (Window) -ne [IntPtr]::Zero }
 Until 'writes its settings file' { Test-Path $ini }
 $p = Get-Process bar-bin
-Set-Ini Confirm 0; Set-Ini UpdateSeconds 1 # read at the next look, 5 s apart by default
+Set-Ini UpdateSeconds 1 # read at the next look, 5 s apart by default
 Start-Sleep 6
 
 if ($Bar -eq 'windows') {
@@ -84,22 +105,45 @@ if ($Bar -eq 'windows') {
     Until 'the file is in the bin' { $bin.Items().Count -eq 1 }
     Start-Sleep 2
     Menu-Shot 'menu'
-    & $Exe --empty
-    Until 'empties the bin' { $bin.Items().Count -eq 0 }
+    & $Exe --empty; Answer 7 'question'
+    Start-Sleep 1; Check 'No keeps what is in the bin' ($bin.Items().Count -eq 1)
+    & $Exe --empty; Answer 6
+    Until 'Yes empties it' { $bin.Items().Count -eq 0 }
 
     foreach ($from in 'Windows', 'WinRust') {
         Bin-File "bar-bin-$from.txt" 10
         Until 'a file is in the bin' { $bin.Items().Count -eq 1 }
         Start-Sleep 2
         $doubles[$from] | ForEach-Object { Tray $_ }
+        Answer 6
         Until "a double click empties the bin ($from)" { $bin.Items().Count -eq 0 }
-        Start-Sleep 2
-        Check 'and does not open it' ((Open-Bins) -eq 0)
+        Check 'and leaves no panel' (-not (Panel-Open))
     }
-    0x201, 0x202, 0x400 | ForEach-Object { Tray $_ }
-    Until 'one click opens the bin' { (Open-Bins) -eq 1 }
-    Start-Sleep 2; Shot 'opened'
-    Check 'once' ((Open-Bins) -eq 1)
+
+    One-Click; Until 'one click opens the panel' { Panel-Open }
+    Start-Sleep 1; Shot 'panel-empty'
+    One-Click; Until 'another one closes it' { -not (Panel-Open) }
+    Start-Sleep 1
+    Bin-File 'Holiday photo.jpg' 2400; Bin-File 'Notes with a name that is much too long to fit in the panel.txt' 3; Bin-File 'Invoice.pdf' 180
+    New-Item -ItemType Directory "$env:USERPROFILE\Old project" | Out-Null; Set-Content "$env:USERPROFILE\Old project\a.txt" ('x' * 5000)
+    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory("$env:USERPROFILE\Old project", 'OnlyErrorDialogs', 'SendToRecycleBin')
+    Start-Sleep 2
+    One-Click; Until 'the panel opens for a few files' { Panel-Open }
+    Start-Sleep 1; Shot 'panel-few'
+    1..5 | ForEach-Object { Bin-File "Picture $_.jpg" (900 * $_) }; 1..3 | ForEach-Object { Bin-File "Song $_.mp3" 1500 }
+    Bin-File 'Setup.exe' 5000; Bin-File 'Table.csv' 40; Bin-File 'Page.html' 12; Bin-File 'Archive.zip' 700
+    Start-Sleep 3; Shot 'panel-many'
+    Check 'it stays open while the bin fills' (Panel-Open)
+    Press 50
+    Until 'its small button opens the bin' { (Open-Bins) -eq 1 }
+    Check 'and closes the panel' (-not (Panel-Open))
+    Start-Sleep 1; Shot 'opened'
+    (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -eq 'Recycle Bin' } | ForEach-Object { $_.Quit() }
+    Start-Sleep 1; One-Click; Until 'the panel opens again' { Panel-Open }
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Until 'Esc closes it' { -not (Panel-Open) }
+    Start-Sleep 1; One-Click; Until 'and again' { Panel-Open }
+    Press 200; Answer 6 'panel-question'
+    Until 'its big button empties the bin' { $bin.Items().Count -eq 0 }
 
     $before = (Get-Process bar-bin).HandleCount
     1..8 | ForEach-Object { Tray 0x7B; Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 200 }
@@ -113,8 +157,11 @@ if ($Bar -eq 'windows') {
         Shot "bar-$($step[0])"
     }
     Menu-Shot 'bar-menu'
+    & $Exe --show; Until 'the panel opens' { Panel-Open }; Start-Sleep 1; Shot 'bar-panel'
+    Bin-File 'Holiday photo.jpg' 2400; Bin-File 'Invoice.pdf' 180; Start-Sleep 3; Shot 'bar-panel-two'
+    & $Exe --show; Until 'and closes' { -not (Panel-Open) }
     Set-Ini Look auto; Start-Sleep 3; Shot 'bar-one-colour'
-    & $Exe --empty
+    & $Exe --empty; Answer 6
     Until 'empties the bin' { $bin.Items().Count -eq 0 }
 }
 Check 'still the same process' ((Get-Process bar-bin).Id -eq $p.Id)

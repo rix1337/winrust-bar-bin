@@ -1,13 +1,15 @@
 //! The Recycle Bin itself: what is in it, how much it may hold, opening and emptying it.
-use crate::{config::Config, level, win::*};
+use crate::{config::Config, contents::{self, Item}, level, win::*};
 use std::{ptr::{null, null_mut}, sync::mpsc::{Receiver, RecvTimeoutError}, time::Duration};
 use windows_sys::Win32::{
-    Foundation::{HWND, S_OK},
+    Foundation::{CloseHandle, HWND, LocalFree, S_OK},
+    Security::{Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser},
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeNameForVolumeMountPointW},
-    System::{Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize}, Registry::HKEY_CURRENT_USER},
+    System::{Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize}, Registry::HKEY_CURRENT_USER, Threading::{GetCurrentProcess, OpenProcessToken}},
     UI::{Shell::*, WindowsAndMessaging::PostMessageW},
 };
 
+const FIXED: u32 = 3; // DRIVE_FIXED
 const ADDRESS: &str = "shell:RecycleBinFolder";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -23,7 +25,6 @@ fn query() -> Option<(u64, u64)> {
 
 /// What the bins of all fixed drives may hold together, in bytes.
 fn capacity() -> u64 {
-    const FIXED: u32 = 3; // DRIVE_FIXED
     let drives = unsafe { GetLogicalDrives() };
     (0..26u8).filter(|i| drives >> i & 1 == 1).map(|i| {
         let root = wide(&format!("{}:\\", (b'A' + i) as char));
@@ -88,21 +89,50 @@ pub fn open_bin() {
     open(ADDRESS, None);
 }
 
-/// Empties the bins of all drives. Blocks while Windows asks and works, so never call it on the window's thread.
-/// `false`: something is still in the bin although the user did not say no.
-pub fn empty(owner: HWND, c: &Config) -> bool {
-    if query().is_some_and(|(items, _)| items == 0) {
-        return true; // Windows reports an error for an empty bin
-    }
+/// Empties the bins of all drives, after Windows has asked: there is no way around its question. Windows also says what
+/// went wrong. Blocks meanwhile, so never call it on the window's thread.
+pub fn empty(owner: HWND, c: &Config) {
+    if query().is_some_and(|(items, _)| items == 0) { return } // Windows reports an error for an empty bin
     let mut flags = 0;
-    if !c.confirm { flags |= SHERB_NOCONFIRMATION; }
     if !c.progress { flags |= SHERB_NOPROGRESSUI; }
     if !c.sound { flags |= SHERB_NOSOUND; }
     unsafe {
         let com = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0;
-        let r = SHEmptyRecycleBinW(owner, null(), flags);
+        SHEmptyRecycleBinW(owner, null(), flags);
         if com { CoUninitialize(); }
-        // "No" in Windows' question gives an error code as well: only an unasked failure is worth a message
-        r == S_OK || c.confirm || query().is_none_or(|(items, _)| items == 0)
     }
+}
+
+/// The user's id as Windows names their folder in the bin of a drive: "S-1-5-21-...".
+fn user() -> Option<String> {
+    unsafe {
+        let mut token = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return None; }
+        let mut b = [0u64; 32]; // aligned for what comes back
+        let mut n = 0;
+        let ok = GetTokenInformation(token, TokenUser, b.as_mut_ptr().cast(), size_of_val(&b) as u32, &mut n);
+        CloseHandle(token);
+        let mut text = null_mut();
+        if ok == 0 || ConvertSidToStringSidW((*b.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut text) == 0 { return None; }
+        let len = (0..).take_while(|i| *text.add(*i) != 0).count();
+        let id = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
+        LocalFree(text.cast());
+        Some(id)
+    }
+}
+
+/// Everything the user has deleted. Windows keeps a note beside each thing: "$I1234.txt" is about "$R1234.txt".
+pub fn list() -> Vec<Item> {
+    let Some(user) = user() else { return vec![] };
+    let drives = unsafe { GetLogicalDrives() };
+    (0..26u8).filter(|i| drives >> i & 1 == 1).map(|i| format!("{}:\\", (b'A' + i) as char))
+        .filter(|root| unsafe { GetDriveTypeW(wide(root).as_ptr()) } == FIXED)
+        .filter_map(|root| std::fs::read_dir(format!("{root}$Recycle.Bin\\{user}")).ok())
+        .flat_map(|dir| dir.flatten())
+        .filter_map(|note| {
+            let id = note.file_name().to_str()?.strip_prefix("$I")?.to_string();
+            let (path, bytes, when) = contents::parse(&std::fs::read(note.path()).ok()?)?;
+            let thing = std::fs::symlink_metadata(note.path().with_file_name(format!("$R{id}"))).ok()?; // else it is gone
+            Some(Item { name: contents::name(&path).into(), bytes, when, folder: thing.is_dir() })
+        }).collect()
 }

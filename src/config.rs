@@ -3,7 +3,6 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    pub confirm: bool,
     pub progress: bool,
     pub sound: bool,
     /// Seconds between two looks at the bin, 1 to 60.
@@ -19,7 +18,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { confirm: true, progress: true, sound: true, every: 5, full_mb: 0, color: false, icons: Default::default(), texts: BTreeMap::new() }
+        Self { progress: true, sound: true, every: 5, full_mb: 0, color: false, icons: Default::default(), texts: BTreeMap::new() }
     }
 }
 
@@ -48,7 +47,6 @@ pub fn parse(text: &str) -> Config {
         }
         let Some((k, v)) = line.split_once('=').map(|(k, v)| (k.trim(), v.trim())) else { continue };
         match (section.as_str(), k.to_ascii_lowercase().as_str()) {
-            ("configure", "confirm") => c.confirm = on(v, d.confirm),
             ("configure", "progress") => c.progress = on(v, d.progress),
             ("configure", "sound") => c.sound = on(v, d.sound),
             ("configure", "updateseconds") => c.every = v.parse().map_or(d.every, |n: u32| n.clamp(1, 60)),
@@ -71,8 +69,8 @@ pub fn write(c: &Config, defaults: &[(&str, &str)]) -> String {
     let n = |b: bool| b as u8;
     let mut s = String::from("; Bar Bin settings. A saved change takes effect within a few seconds.\n");
     s += &format!(
-        "\n[Configure]\n; Confirm: ask before emptying. UpdateSeconds: 1 to 60. FullSizeMB: 0 = the size Windows allows.\nConfirm={}\nProgress={}\nSound={}\nUpdateSeconds={}\nFullSizeMB={}\n",
-        n(c.confirm), n(c.progress), n(c.sound), c.every, c.full_mb
+        "\n[Configure]\n; UpdateSeconds: 1 to 60. FullSizeMB: 0 = the size Windows allows.\nProgress={}\nSound={}\nUpdateSeconds={}\nFullSizeMB={}\n",
+        n(c.progress), n(c.sound), c.every, c.full_mb
     );
     s += &format!("\n[Icons]\n; Look: auto or color. The others take the path of an .ico file; empty = built-in.\nLook={}\n", if c.color { "color" } else { "auto" });
     for (k, v) in ICON_KEYS.iter().zip(&c.icons) {
@@ -94,7 +92,7 @@ mod tests {
 
     #[test]
     fn what_is_written_reads_back_the_same() {
-        let mut c = Config { confirm: false, progress: false, sound: false, every: 60, full_mb: 2048, color: true, ..Default::default() };
+        let mut c = Config { progress: false, sound: false, every: 60, full_mb: 2048, color: true, ..Default::default() };
         c.icons[4] = r"C:\my icons\full.ico".into();
         c.texts.insert("Open".into(), "Aufmachen".into());
         assert_eq!(parse(&write(&c, &[("Open", "Open"), ("Exit", "Exit")])), c);
@@ -103,7 +101,7 @@ mod tests {
 
     #[test]
     fn mistakes_keep_the_defaults() {
-        let c = parse("\u{FEFF}[Configure]\nUpdateSeconds=soon\nConfirm=maybe\nFullSizeMB=-1\nnonsense\n[Icons]\n30=x.ico\n");
+        let c = parse("\u{FEFF}[Configure]\nUpdateSeconds=soon\nSound=maybe\nFullSizeMB=-1\nnonsense\n[Icons]\n30=x.ico\n");
         assert_eq!(c, Config::default());
         assert_eq!(parse("[configure]\nupdateseconds = 0").every, 1);
         assert_eq!(parse("[configure]\nupdateseconds = 900").every, 60);

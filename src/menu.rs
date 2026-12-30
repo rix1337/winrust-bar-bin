@@ -9,7 +9,9 @@ use windows_sys::Win32::{
 
 pub const OPEN: u32 = 1;
 pub const EMPTY: u32 = 2;
-/// Not in the menu: what `--quit` sends to the running copy, which may be version 1.0.0. So the number stays.
+/// Not in the menu: the panel, from `--show`.
+pub const PEEK: u32 = 3;
+/// Not in the menu either: what `--quit` sends to the running copy, which may be version 1.0.0. So the number stays.
 pub const EXIT: u32 = 15;
 
 /// Popup menus follow Windows' dark mode only when a program asks: uxtheme's unnamed export 135, from Windows 10 1809 on.

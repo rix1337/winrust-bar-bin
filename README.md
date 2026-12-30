@@ -5,12 +5,13 @@
 <p align="center"><img src="media/screenshot.png" width="540" alt="Bar Bin and its menu on the WinRust bar"></p>
 <p align="center"><img src="media/levels.png" width="654" alt="The bin on the WinRust bar: empty, a quarter, half and completely full"></p>
 
-If you used MiniBin, this does the same job with fewer buttons: an icon that shows how full the bin is. One click opens it, a double-click empties it.
+If you used MiniBin, this does the same job with fewer buttons: an icon that shows how full the bin is. One click shows what is in it, a double-click empties it.
 
 ## Features
 
 - Five icons: empty, 25 %, 50 %, 75 % and full. Hover for the number of items and their size.
-- One click opens the bin. A double-click empties it, after Windows has asked.
+- One click opens a small panel: the files when there are up to six, else how many of each type and how big. It has a big button that empties the bin and a small one that opens it.
+- A double-click goes straight to emptying. Windows always asks first, and that cannot be turned off.
 - A right-click has the same two: open and empty.
 - The icons match a light or dark bar.
 - English, German, French, Spanish and Russian. Every text can be changed in the settings file.
@@ -32,13 +33,14 @@ Close MiniBin and turn off its autostart.
 
 ## Settings
 
-There is nothing you have to set. What can be changed is in `%APPDATA%\Bar Bin\bar-bin.ini`: the question before emptying (`Confirm=0` turns it off), the progress window, the sound, how often it looks, which size counts as full, your own icons, and every text. A saved change takes effect within seconds. For a fully portable copy, put a `bar-bin.ini` next to the exe and it is used instead.
+There is nothing you have to set. What can be changed is in `%APPDATA%\Bar Bin\bar-bin.ini`: the progress window, the sound, how often it looks, which size counts as full, your own icons, and every text. A saved change takes effect within seconds. For a fully portable copy, put a `bar-bin.ini` next to the exe and it is used instead.
 
 | Command | What it does |
 |---|---|
 | `bar-bin.exe` | Starts it |
+| `bar-bin.exe --show` | Opens or closes the panel |
 | `bar-bin.exe --open` | Opens the Recycle Bin |
-| `bar-bin.exe --empty` | Empties it, asking first if that is on |
+| `bar-bin.exe --empty` | Empties it, asking first |
 | `bar-bin.exe --quit` | Closes it |
 | `bar-bin.exe --uninstall` | Closes it and removes the autostart entry and the search commands |
 

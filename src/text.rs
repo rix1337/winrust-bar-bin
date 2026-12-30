@@ -24,8 +24,16 @@ const TABLE: &[[&str; 6]] = &[
     ["TipEmpty", "Recycle Bin: empty", "Papierkorb: leer", "Corbeille : vide", "Papelera: vacía", "Корзина: пусто"],
     ["Tip", "Recycle Bin: {} items, {} ({} %)", "Papierkorb: {} Elemente, {} ({} %)", "Corbeille : {} éléments, {} ({} %)", "Papelera: {} elementos, {} ({} %)", "Корзина: элементов {}, {} ({} %)"],
     ["TipOne", "Recycle Bin: 1 item, {} ({} %)", "Papierkorb: 1 Element, {} ({} %)", "Corbeille : 1 élément, {} ({} %)", "Papelera: 1 elemento, {} ({} %)", "Корзина: 1 элемент, {} ({} %)"],
-    ["Welcome", "Start Bar Bin with Windows?\n\nThe icon is now in the tray. Click it to open the Recycle Bin, double-click it to empty it.", "Bar Bin mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Ein Klick öffnet den Papierkorb, ein Doppelklick leert ihn.", "Démarrer Bar Bin avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Un clic ouvre la Corbeille, un double-clic la vide.", "¿Iniciar Bar Bin con Windows?\n\nEl icono ya está en el área de notificación. Un clic abre la Papelera, un doble clic la vacía.", "Запускать Bar Bin вместе с Windows?\n\nЗначок уже в области уведомлений. Щелчок открывает корзину, двойной щелчок очищает её."],
-    ["Failed", "The Recycle Bin could not be emptied completely.", "Der Papierkorb konnte nicht vollständig geleert werden.", "La Corbeille n'a pas pu être vidée complètement.", "No se pudo vaciar la Papelera por completo.", "Не удалось полностью очистить корзину."],
+    ["Welcome", "Start Bar Bin with Windows?\n\nThe icon is now in the tray. Click it to see what is in the Recycle Bin, double-click it to empty it.", "Bar Bin mit Windows starten?\n\nDas Symbol ist jetzt im Infobereich. Ein Klick zeigt, was im Papierkorb ist, ein Doppelklick leert ihn.", "Démarrer Bar Bin avec Windows ?\n\nL'icône est maintenant dans la zone de notification. Un clic montre le contenu de la Corbeille, un double-clic la vide.", "¿Iniciar Bar Bin con Windows?\n\nEl icono ya está en el área de notificación. Un clic muestra lo que hay en la Papelera, un doble clic la vacía.", "Запускать Bar Bin вместе с Windows?\n\nЗначок уже в области уведомлений. Щелчок показывает, что в корзине, двойной щелчок очищает её."],
+    ["Title", "Recycle Bin", "Papierkorb", "Corbeille", "Papelera", "Корзина"],
+    ["Sum", "{} items · {}", "{} Elemente · {}", "{} éléments · {}", "{} elementos · {}", "элементов: {} · {}"],
+    ["SumOne", "1 item · {}", "1 Element · {}", "1 élément · {}", "1 elemento · {}", "1 элемент · {}"],
+    ["Nothing", "The bin is empty", "Der Papierkorb ist leer", "La Corbeille est vide", "La Papelera está vacía", "Корзина пуста"],
+    ["Looking", "Looking…", "Wird gelesen…", "Lecture…", "Leyendo…", "Чтение…"],
+    ["Folders", "Folders", "Ordner", "Dossiers", "Carpetas", "Папки"],
+    ["Other", "Other types", "Andere Typen", "Autres types", "Otros tipos", "Другие типы"],
+    ["OpenShort", "Open", "Öffnen", "Ouvrir", "Abrir", "Открыть"],
+    ["EmptyShort", "Empty", "Leeren", "Vider", "Vaciar", "Очистить"],
     ["NotSaved", "The settings could not be saved:\n{}", "Die Einstellungen konnten nicht gespeichert werden:\n{}", "Les réglages n'ont pas pu être enregistrés :\n{}", "No se pudieron guardar los ajustes:\n{}", "Не удалось сохранить настройки:\n{}"],
 ];
 

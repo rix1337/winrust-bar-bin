@@ -29,7 +29,7 @@ impl Ground {
     fn plain(light: bool) -> Ground { Ground { ink: draw::ink(light), light } }
 }
 
-fn winrust_bar() -> bool {
+pub fn winrust_bar() -> bool {
     unsafe { !FindWindowW(w!("topbar"), null()).is_null() }
 }
 

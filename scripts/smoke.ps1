@@ -59,8 +59,9 @@ if ($Bar -eq 'winrust') {
     Set-Content "$env:ProgramData\WinRust\tray-all.txt" 1 # every icon on the bar, none behind the arrow
     $setup = "$env:RUNNER_TEMP\WinRust.exe"
     (New-Object Net.WebClient).DownloadFile('https://github.com/HuhDept/WinRust/releases/latest/download/WinRust.exe', $setup)
-    $r = Start-Process $setup 'install topbar --yes' -Wait -PassThru
-    Write-Host "WinRust installer: exit code $($r.ExitCode)"
+    # not -Wait: that also waits for the bar, which the installer starts and which never ends
+    $r = Start-Process $setup 'install topbar --yes' -PassThru; [void]$r.Handle
+    if ($r.WaitForExit(120000)) { Write-Host "WinRust installer: exit code $($r.ExitCode)" } else { Shot 'installer'; throw 'FAILED: the WinRust installer takes over 2 minutes' }
     Until 'the WinRust bar runs' { Get-Process topbar -ErrorAction SilentlyContinue } 40
 }
 

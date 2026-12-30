@@ -12,7 +12,7 @@ If you used MiniBin, this does the same job with fewer buttons: an icon that sho
 - Five icons: empty, 25 %, 50 %, 75 % and full. Hover for the number of items and their size.
 - One click opens a small panel: the files when there are up to six, else how many of each type and how big. It has a big button that empties the bin and a small one that opens it.
 - A double-click goes straight to emptying. Windows always asks first, and that cannot be turned off.
-- A right-click has the same two: open and empty.
+- A right-click has open and empty as well. In both places, **Optimize drives** opens Windows' own window for that.
 - The icons match a light or dark bar.
 - English, German, French, Spanish and Russian. Every text can be changed in the settings file.
 - One portable exe. No admin rights, no network access.

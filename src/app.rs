@@ -153,6 +153,7 @@ unsafe fn command(h: HWND, id: u32) {
         match id {
             menu::OPEN => recycle::open_bin(),
             menu::EMPTY => empty(h),
+            menu::OPTIMIZE => { open("dfrgui.exe", None); }
             menu::EXIT => { DestroyWindow(h); }
             _ => {}
         }
@@ -178,8 +179,8 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                     let POINT { x, y } = point(w);
                     panel::hide(); // the menu would open behind it
                     // the menu runs its own message loop, which needs the app too: it gets only what it shows
-                    let Some((open, empty, can)) = with(|a| (a.text("Open", &[]), a.text("Empty", &[]), a.state.items > 0 && !a.emptying)) else { return 0 };
-                    let id = menu::show(h, &open, &empty, can, x, y);
+                    let Some((open, empty, optimize, can)) = with(|a| (a.text("Open", &[]), a.text("Empty", &[]), a.text("Optimize", &[]), a.state.items > 0 && !a.emptying)) else { return 0 };
+                    let id = menu::show(h, &open, &empty, &optimize, can, x, y);
                     command(h, id);
                 }
                 _ => {}

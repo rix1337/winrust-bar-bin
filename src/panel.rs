@@ -19,8 +19,10 @@ const PAD: i32 = 12;
 const HEAD: i32 = 46;
 const ROW: i32 = 32;
 const BUTTON: i32 = 40;
+const LINK: i32 = 28;
 const OPEN: Rect = Rect { x: PAD, y: 0, w: 84, h: BUTTON };
 const EMPTY: Rect = Rect { x: PAD + 84 + 8, y: 0, w: WIDTH - 2 * PAD - 84 - 8, h: BUTTON };
+const OPTIMIZE: Rect = Rect { x: PAD, y: BUTTON + 6, w: WIDTH - 2 * PAD, h: LINK };
 
 #[derive(Clone, Copy)]
 struct Rect { x: i32, y: i32, w: i32, h: i32 }
@@ -38,7 +40,7 @@ impl Drop for Shown {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Hit { Open, Empty }
+enum Hit { Open, Empty, Optimize }
 
 struct Panel {
     window: HWND,
@@ -67,11 +69,11 @@ impl Panel {
     fn text(&self, key: &str, args: &[&str]) -> String { text::text(&self.texts, self.lang, key, args) }
     fn lines(&self) -> i32 { self.rows.as_ref().map_or(1, |r| r.len().max(1)) as i32 }
     fn buttons(&self) -> i32 { HEAD + self.lines() * ROW + 10 }
-    fn height(&self) -> i32 { self.buttons() + BUTTON + PAD }
+    fn height(&self) -> i32 { self.buttons() + BUTTON + 6 + LINK + 6 }
 
     fn hit(&self, x: i32, y: i32) -> Option<Hit> {
         let y0 = self.buttons();
-        if OPEN.down(y0).has(x, y) { Some(Hit::Open) } else if EMPTY.down(y0).has(x, y) && self.state.items > 0 { Some(Hit::Empty) } else { None }
+        if OPEN.down(y0).has(x, y) { Some(Hit::Open) } else if EMPTY.down(y0).has(x, y) && self.state.items > 0 { Some(Hit::Empty) } else if OPTIMIZE.down(y0).has(x, y) { Some(Hit::Optimize) } else { None }
     }
 }
 
@@ -184,14 +186,22 @@ unsafe fn place(h: HWND) {
 fn click(hit: Hit) {
     let Some(tray) = with(|p| p.tray) else { return };
     hide();
-    unsafe { PostMessageW(tray, WM_DO, match hit { Hit::Open => menu::OPEN, Hit::Empty => menu::EMPTY } as usize, 0) };
+    unsafe { PostMessageW(tray, WM_DO, match hit { Hit::Open => menu::OPEN, Hit::Empty => menu::EMPTY, Hit::Optimize => menu::OPTIMIZE } as usize, 0) };
 }
 
 fn key(k: u16) {
     match k {
         VK_ESCAPE => hide(),
         VK_TAB | VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN => {
-            with(|p| p.key = Some(if p.key == Some(Hit::Open) && p.state.items > 0 { Hit::Empty } else { Hit::Open }));
+            let back = matches!(k, VK_LEFT | VK_UP) || k == VK_TAB && unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
+            with(|p| {
+                let stops: &[Hit] = if p.state.items > 0 { &[Hit::Open, Hit::Empty, Hit::Optimize] } else { &[Hit::Open, Hit::Optimize] };
+                let n = stops.len();
+                p.key = Some(stops[match p.key.and_then(|k| stops.iter().position(|s| *s == k)) {
+                    Some(i) => (i + if back { n - 1 } else { 1 }) % n,
+                    None => if back { n - 1 } else { 0 },
+                }]);
+            });
             redraw();
         }
         VK_RETURN | VK_SPACE => if let Some(Some(hit)) = with(|p| p.key) { click(hit) },
@@ -375,5 +385,8 @@ fn paint(to: HDC, p: &Panel, dpi: i32) {
     let y = p.buttons();
     c.button(OPEN.down(y), &p.text("OpenShort", &[]), false, true, p.hot == Some(Hit::Open), p.key == Some(Hit::Open));
     c.button(EMPTY.down(y), &p.text("EmptyShort", &[]), true, s.items > 0, p.hot == Some(Hit::Empty), p.key == Some(Hit::Empty));
+    let (r, on) = (OPTIMIZE.down(y), p.hot == Some(Hit::Optimize) || p.key == Some(Hit::Optimize));
+    if on { c.fill(r, 6, mix(l.bg, l.text, 0.10)); }
+    c.write(&p.text("Optimize", &[]), r, 12, 400, if on { l.text } else { l.dim }, CENTER);
     unsafe { BitBlt(to, 0, 0, c.w, c.h, c.dc, 0, 0, SRCCOPY) };
 }

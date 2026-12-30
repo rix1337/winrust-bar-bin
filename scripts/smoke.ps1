@@ -70,10 +70,10 @@ function Answer($id, $shot = '') {
 function Panel { [W]::FindWindowW('BarBinPanel', [NullString]::Value) }
 function Panel-Open { [W]::IsWindowVisible((Panel)) }
 function One-Click { 0x201, 0x202, 0x400 | ForEach-Object { Tray $_ } }
-# a button of the panel: 50 is in the middle of Open, 200 in that of Empty; they are 32 above the panel's lower edge
-function Press($x) {
+# a button of the panel: 50 is in the middle of Open, 200 in that of Empty; they are 60 above the panel's lower edge
+function Press($x, $up = 60) {
     $r = New-Object W+R; [void][W]::GetClientRect((Panel), [ref]$r)
-    [void][W]::PostMessageW((Panel), 0x202, [IntPtr]0, [IntPtr]($x -bor (($r.b - 32) -shl 16)))
+    [void][W]::PostMessageW((Panel), 0x202, [IntPtr]0, [IntPtr]($x -bor (($r.b - $up) -shl 16)))
 }
 function Open-Bins { @((New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationName -eq 'Recycle Bin' }).Count }
 function Menu-Shot($name, $keys = '') {
@@ -153,6 +153,10 @@ if ($Bar -eq 'windows') {
     Start-Sleep 1; One-Click; Until 'the panel opens again' { Panel-Open }
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Until 'Esc closes it' { -not (Panel-Open) }
     Start-Sleep 1; One-Click; Until 'and again' { Panel-Open }
+    Press 160 20 # the line below the buttons
+    Until 'its last line opens Optimize Drives' { Get-Process dfrgui -ErrorAction SilentlyContinue }
+    Start-Sleep 2; Shot 'optimize'; Get-Process dfrgui | Stop-Process -Force
+    Start-Sleep 1; One-Click; Until 'once more' { Panel-Open }
     Press 200; Answer 6 'panel-question'
     Until 'its big button empties the bin' { $bin.Items().Count -eq 0 }
 

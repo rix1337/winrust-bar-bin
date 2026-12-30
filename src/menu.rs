@@ -1,4 +1,4 @@
-//! The tray menu: open the bin or empty it. `show` returns the row that was picked.
+//! The tray menu: open the bin, empty it, or Windows' own window for optimizing drives. `show` returns the row that was picked.
 use crate::{icons, win::*};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::{
@@ -9,6 +9,7 @@ use windows_sys::Win32::{
 
 pub const OPEN: u32 = 1;
 pub const EMPTY: u32 = 2;
+pub const OPTIMIZE: u32 = 4;
 /// Not in the menu: the panel, from `--show`.
 pub const PEEK: u32 = 3;
 /// Not in the menu either: what `--quit` sends to the running copy, which may be version 1.0.0. So the number stays.
@@ -29,12 +30,14 @@ pub fn allow_dark() {
 }
 
 /// Shows the menu at a screen position and waits for a choice; 0 when it was dismissed.
-pub fn show(h: HWND, open: &str, empty: &str, can_empty: bool, x: i32, y: i32) -> u32 {
+pub fn show(h: HWND, open: &str, empty: &str, optimize: &str, can_empty: bool, x: i32, y: i32) -> u32 {
     icons::menus();
     unsafe {
         let m = CreatePopupMenu();
         AppendMenuW(m, MF_STRING, OPEN as usize, wide(&open.replace('&', "&&")).as_ptr());
         AppendMenuW(m, MF_STRING | if can_empty { 0 } else { MF_GRAYED }, EMPTY as usize, wide(&empty.replace('&', "&&")).as_ptr());
+        AppendMenuW(m, MF_SEPARATOR, 0, null());
+        AppendMenuW(m, MF_STRING, OPTIMIZE as usize, wide(&optimize.replace('&', "&&")).as_ptr());
         SetMenuDefaultItem(m, OPEN, 0);
         SetForegroundWindow(h); // or the menu stays open when the user clicks elsewhere
         let right = if GetSystemMetrics(SM_MENUDROPALIGNMENT) != 0 { TPM_RIGHTALIGN } else { TPM_LEFTALIGN };

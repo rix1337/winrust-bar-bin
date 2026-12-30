@@ -1,6 +1,6 @@
 [package]
 name = "bar-bin"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A Recycle Bin for the WinRust bar and the Windows tray"
